@@ -3,13 +3,28 @@ import { resolveSettings } from "./config.js";
 import { decideWithJev } from "./decide.js";
 import { createAssistantResolver } from "./identity.js";
 import { createJevClient } from "./jev-client.js";
-import { routeWithJev, toModelOverride } from "./route.js";
+import { isSubagentSessionKey, traceSpawnOrigin } from "./lineage.js";
+import { routeWithJev, toRouteOverride } from "./route.js";
 const SILENT = { handled: true };
 export function conversationKey(event, ctx) {
     return (event.sessionKey ??
         ctx.sessionKey ??
         ctx.conversationId ??
         `${ctx.channelId ?? event.channel ?? "unknown"}:${ctx.senderId ?? event.senderId ?? "unknown"}`);
+}
+/**
+ * Where a subagent run came from; `undefined` for any other run. The host tags every
+ * subagent run `user`, so the router asks the session store which session spawned it.
+ */
+async function spawnOrigin(api, sessionKey) {
+    if (!isSubagentSessionKey(sessionKey)) {
+        return undefined;
+    }
+    const readEntry = api.runtime.agent.session?.getSessionEntryAsync;
+    if (!readEntry) {
+        return { kind: "unknown", reason: "this host cannot read session entries" };
+    }
+    return traceSpawnOrigin(sessionKey, (params) => readEntry(params));
 }
 export function registerJevGate(api, deps = {}) {
     const settings = deps.settings ?? resolveSettings(api.pluginConfig);
@@ -155,13 +170,28 @@ export function registerJevGate(api, deps = {}) {
             log.info("jev-gate: modelRouter has no tiers configured; decisions are logged and the model is never changed");
         }
         api.on("before_model_resolve", async (event, ctx) => {
-            // Cron, heartbeat, memory and overflow runs carry the host's own prompts, not a person's request.
-            const routeClient = await ensureJev();
-            if (!routeClient || (ctx.trigger !== undefined && ctx.trigger !== "user")) {
-                return undefined;
-            }
             const key = ctx.sessionKey;
             const label = key ?? ctx.runId ?? "run";
+            // Cron, heartbeat, memory and overflow runs carry the host's own prompts, not a
+            // person's request. So does a subagent one of them spawned, whatever trigger the
+            // host reports for it.
+            if (ctx.trigger !== "user") {
+                log.debug?.(`jev-gate: router left ${label} alone (trigger=${ctx.trigger ?? "unknown"})`);
+                return undefined;
+            }
+            const origin = await spawnOrigin(api, key);
+            if (origin?.kind === "cron") {
+                log.info(`jev-gate: router left cron-spawned run ${label} alone (spawned by ${origin.root})`);
+                return undefined;
+            }
+            if (origin?.kind === "unknown") {
+                log.warn(`jev-gate: router left subagent run ${label} alone, keeping its model: ${origin.reason}`);
+                return undefined;
+            }
+            const routeClient = await ensureJev();
+            if (!routeClient) {
+                return undefined;
+            }
             const recent = key ? buffer.recent(key) : [];
             // The newest buffered user message is the one already in the prompt.
             const earlier = recent.at(-1)?.role === "user" ? recent.slice(0, -1) : recent;
@@ -176,8 +206,14 @@ export function registerJevGate(api, deps = {}) {
                     now: now(),
                 }, router);
                 const target = router.tiers[decision.tier];
-                log.info(`jev-gate: route ${decision.tier} -> ${target ?? "agent default"} for ${label} (${decision.reason})`);
-                return toModelOverride(target);
+                const override = toRouteOverride(target, router.fallbacks[decision.tier], {
+                    provider: ctx.modelProviderId,
+                    model: ctx.modelId,
+                });
+                const chain = override?.fallbacksOverride;
+                const fallbacks = chain ? `; fallbacks=${chain.join(", ") || "off"}` : "";
+                log.info(`jev-gate: route ${decision.tier} -> ${target ?? "agent default"} for ${label} (${decision.reason}${fallbacks})`);
+                return override;
             }
             catch (error) {
                 const message = error instanceof Error ? error.message : String(error);

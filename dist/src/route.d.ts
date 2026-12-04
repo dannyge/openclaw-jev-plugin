@@ -28,6 +28,13 @@ export type RouteDecision = {
 export type ModelOverride = {
     providerOverride?: string;
     modelOverride?: string;
+    /** Replaces the run's fallback chain. An empty list turns fallback off. */
+    fallbacksOverride?: string[];
+};
+/** The model a run would use without the router, as the host reports it. */
+export type CurrentModel = {
+    provider?: string;
+    model?: string;
 };
 export declare const ROUTE_QUESTIONS: {
     readonly effort: import("./jev-client.js").ScoreQuestion;
@@ -52,3 +59,10 @@ export declare function routeWithJev(jev: JevClient, input: RouteInput, settings
 }): Promise<RouteDecision>;
 /** Splits `provider/model` on the first slash. A bare id overrides the model only. */
 export declare function toModelOverride(ref: string | undefined): ModelOverride | undefined;
+/**
+ * The override for one routed run. A tier whose model is the one the run already uses
+ * returns nothing, so the run keeps the agent's own fallback chain. Otherwise the tier's
+ * fallbacks replace that chain; a tier without fallbacks leaves it to the host, which
+ * tries the agent's chain after the model chosen here.
+ */
+export declare function toRouteOverride(target: string | undefined, fallbacks: readonly string[] | undefined, current?: CurrentModel): ModelOverride | undefined;

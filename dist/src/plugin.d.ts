@@ -6,8 +6,10 @@
  * keeps the bot silent. Returning nothing lets ordinary dispatch continue.
  *
  * Model router: `before_model_resolve` can override the provider and model for
- * one run. The host skips the hook when the model selection is locked and
- * catches anything the hook throws, so a routing failure never blocks a run.
+ * one run, and replace its fallback chain. Only a person's request is routed: the
+ * trigger says so for most runs, and a subagent's spawn lineage says so for the rest.
+ * The host skips the hook when the model selection is locked and catches anything the
+ * hook throws, so a routing failure never blocks a run.
  *
  * Both features read the same conversation buffer, which `before_dispatch` and
  * `message_sent` feed whether or not the gate is on.

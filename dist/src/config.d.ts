@@ -17,6 +17,12 @@ export type ModelTiers = {
 export type ModelRouterSettings = {
     enabled: boolean;
     tiers: ModelTiers;
+    /**
+     * Per tier: models to try, in order, when that tier's model fails. Replaces the agent's
+     * own fallback chain for that run. Unset leaves the chain to the host; an empty list
+     * turns fallback off.
+     */
+    fallbacks: Partial<Record<keyof ModelTiers, string[]>>;
     /** Effort at or below this (0 to 1) can take the light tier. */
     lightBelow: number;
     /** Effort at or above this (0 to 1) takes the heavy tier. */

@@ -78,6 +78,26 @@ export function toModelOverride(ref) {
     }
     return { providerOverride: trimmed.slice(0, slash), modelOverride: trimmed.slice(slash + 1) };
 }
+/**
+ * The override for one routed run. A tier whose model is the one the run already uses
+ * returns nothing, so the run keeps the agent's own fallback chain. Otherwise the tier's
+ * fallbacks replace that chain; a tier without fallbacks leaves it to the host, which
+ * tries the agent's chain after the model chosen here.
+ */
+export function toRouteOverride(target, fallbacks, current = {}) {
+    const override = toModelOverride(target);
+    if (!override) {
+        return undefined;
+    }
+    const keepsModel = current.provider !== undefined &&
+        current.model !== undefined &&
+        (override.providerOverride ?? current.provider) === current.provider &&
+        override.modelOverride === current.model;
+    if (keepsModel) {
+        return undefined;
+    }
+    return fallbacks === undefined ? override : { ...override, fallbacksOverride: [...fallbacks] };
+}
 function clamp(value) {
     if (typeof value !== "number" || !Number.isFinite(value)) {
         return 0;
