@@ -29,7 +29,15 @@ export type RouteDecision = {
   reason: string;
 };
 
-export type ModelOverride = { providerOverride?: string; modelOverride?: string };
+export type ModelOverride = {
+  providerOverride?: string;
+  modelOverride?: string;
+  /** Replaces the run's fallback chain. An empty list turns fallback off. */
+  fallbacksOverride?: string[];
+};
+
+/** The model a run would use without the router, as the host reports it. */
+export type CurrentModel = { provider?: string; model?: string };
 
 /** Ordered low to high. Each level stands on its own: Jev judges them separately. */
 const EFFORT_LEVELS = [
@@ -127,6 +135,32 @@ export function toModelOverride(ref: string | undefined): ModelOverride | undefi
     return { modelOverride: trimmed };
   }
   return { providerOverride: trimmed.slice(0, slash), modelOverride: trimmed.slice(slash + 1) };
+}
+
+/**
+ * The override for one routed run. A tier whose model is the one the run already uses
+ * returns nothing, so the run keeps the agent's own fallback chain. Otherwise the tier's
+ * fallbacks replace that chain; a tier without fallbacks leaves it to the host, which
+ * tries the agent's chain after the model chosen here.
+ */
+export function toRouteOverride(
+  target: string | undefined,
+  fallbacks: readonly string[] | undefined,
+  current: CurrentModel = {},
+): ModelOverride | undefined {
+  const override = toModelOverride(target);
+  if (!override) {
+    return undefined;
+  }
+  const keepsModel =
+    current.provider !== undefined &&
+    current.model !== undefined &&
+    (override.providerOverride ?? current.provider) === current.provider &&
+    override.modelOverride === current.model;
+  if (keepsModel) {
+    return undefined;
+  }
+  return fallbacks === undefined ? override : { ...override, fallbacksOverride: [...fallbacks] };
 }
 
 function clamp(value: unknown): number {

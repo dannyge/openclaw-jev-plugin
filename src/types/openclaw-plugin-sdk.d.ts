@@ -82,6 +82,8 @@ declare module "openclaw/plugin-sdk/plugin-entry" {
   export type PluginHookBeforeModelResolveResult = {
     modelOverride?: string;
     providerOverride?: string;
+    /** Replaces the run's fallback chain. An empty list turns fallback off. */
+    fallbacksOverride?: string[];
   };
 
   /** Subset of the host's agent-run context. */
@@ -89,12 +91,13 @@ declare module "openclaw/plugin-sdk/plugin-entry" {
     runId?: string;
     agentId?: string;
     sessionKey?: string;
+    /** The run's provider and model before this hook, as the host resolved them. */
     modelProviderId?: string;
     modelId?: string;
     channel?: string;
     channelId?: string;
     senderId?: string;
-    /** `user`, `cron`, `heartbeat`, `memory` or `overflow`. */
+    /** `user`, `cron`, `event`, `manual`, `memory` or `overflow`. */
     trigger?: string;
   };
 
@@ -144,9 +147,19 @@ declare module "openclaw/plugin-sdk/plugin-entry" {
     conversationId?: string | null;
   };
 
+  /** The one session-entry field the router reads. */
+  export type SpawnedSessionEntry = { spawnedBy?: string };
+
   export type PluginRuntime = {
     agent: {
       resolveAgentIdentity: (cfg: OpenClawConfig, agentId: string) => IdentityConfig | undefined;
+      session?: {
+        /** Reads a session entry through the host's session worker. Missing entries stay undefined. */
+        getSessionEntryAsync?: (params: {
+          agentId: string;
+          sessionKey: string;
+        }) => Promise<SpawnedSessionEntry | undefined>;
+      };
     };
     channel: {
       mentions: {

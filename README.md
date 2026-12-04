@@ -60,7 +60,8 @@ The plugin sends chat content to `api.typesafe.ai`. Know what that covers before
   Because the router reads prompts, OpenClaw requires an explicit permission for it (see
   [Setup](#setup), step 5).
 
-Nothing is sent for cron, heartbeat, memory or overflow runs. The API key is never logged.
+Nothing is sent for cron, heartbeat, memory or overflow runs, nor for a subagent one of them
+spawned. A subagent that a person's request spawned is routed like any other run. The API key is never logged.
 
 If Jev is unreachable, slow or returns an error, the bot behaves as if the plugin were not
 installed: the gate lets the message through (`replyGate.failOpen`), and the router keeps the
@@ -112,7 +113,12 @@ a real run: the test gateway runs its agent on Claude CLI, which the router does
              replyGate: { enabled: true },
              modelRouter: {
                enabled: true,
-               tiers: { light: "anthropic/claude-sonnet-4-6", standard: "anthropic/claude-sonnet-5" },
+               tiers: {
+                 light: "anthropic/claude-haiku-4-5",
+                 standard: "anthropic/claude-sonnet-5",
+                 heavy: "anthropic/claude-opus-5",
+               },
+               fallbacks: { heavy: ["anthropic/claude-sonnet-5"] },
              },
            },
          },
@@ -183,15 +189,28 @@ not bill output tokens, so the gate is cheap enough to run on every group messag
      confidence in the effort score is at least `minConfidence`, and nothing is attached.
    - **standard** for everything else, which includes every uncertain case.
 4. The tier's model is returned as the override. A tier with no model configured leaves the
-   agent's own model in place.
+   agent's own model in place. When the tier moves the run to another model, the tier's
+   `fallbacks` replace the run's fallback chain.
 
 Tier values are model references as OpenClaw writes them: `provider/model`, split on the first
 slash, or a bare model id. If your agent already runs the expensive model, set `light` and
 `standard` and leave `heavy` empty, so the router only ever moves a request to a cheaper model.
 
-The router only looks at runs a person triggered. The host skips the hook when the model is
-locked (for example with `/model`) and catches hook errors, so a Jev failure or timeout leaves
-the agent's model in place.
+Each tier can name `fallbacks`: the models to try, in order, when that tier's model fails. They
+replace the agent's own fallback chain for that run, which is how a run moved to one provider
+keeps a way out when that provider is down. A tier without `fallbacks` leaves the chain to the
+host, which tries the agent's chain after the model chosen here. The router returns fallbacks only
+when it actually changes the model: a tier whose model is the one the run already uses returns
+nothing, and the run keeps the agent's chain.
+
+The router only looks at runs a person triggered. It leaves alone every run the host tags
+otherwise (cron, event, memory, overflow) and every run with no tag at all. The host tags a
+subagent run `user` whatever started it, so for a subagent the router reads its session entry and
+follows `spawnedBy` to the session at the root of the chain. A cron run there means the subagent
+is left alone; any other session means it is routed. A chain that cannot be read to its root is
+left alone too, with a warning. The host skips the hook when the model is locked (for example
+with `/model`) and catches hook errors, so a Jev failure or timeout leaves the agent's model in
+place.
 
 ### CLI runtimes
 
@@ -243,6 +262,9 @@ Top-level keys are shared. Each feature has its own block with an `enabled` swit
 | `modelRouter.tiers.light` | unset | Model for small talk and simple lookups. |
 | `modelRouter.tiers.standard` | unset | Model for everyday requests and uncertain cases. |
 | `modelRouter.tiers.heavy` | unset | Model for hard or high-stakes requests. |
+| `modelRouter.fallbacks.light` | unset | Models to try, in order, when the light model fails. Replaces the agent's fallback chain for that run. |
+| `modelRouter.fallbacks.standard` | unset | Models to try, in order, when the standard model fails. Replaces the agent's fallback chain for that run. |
+| `modelRouter.fallbacks.heavy` | unset | Models to try, in order, when the heavy model fails. Replaces the agent's fallback chain for that run. |
 | `modelRouter.lightBelow` | `0.34` | Effort at or below this can take the light tier. |
 | `modelRouter.heavyAbove` | `0.8` | Effort at or above this takes the heavy tier. |
 | `modelRouter.minConfidence` | `0.5` | Below this confidence, a request never takes the light tier. |
@@ -275,6 +297,7 @@ openclaw.plugin.json     manifest: config schema and UI hints
 src/plugin.ts            hook wiring and feature switches
 src/decide.ts            reply gate: Jev state, questions, decision rule
 src/route.ts             model router: Jev state, questions, tier rule
+src/lineage.ts           spawn lineage of a subagent run, read from session entries
 src/buffer.ts            per-conversation ring buffer
 src/identity.ts          agent, name and mention resolution from the host
 src/mention.ts           extra mention patterns from the plugin config

@@ -69,6 +69,22 @@ describe("resolveSettings", () => {
     expect(resolveSettings({ modelRouter: "yes" }, {}).modelRouter).toEqual(DEFAULT_SETTINGS.modelRouter);
   });
 
+  it("reads per-tier fallbacks, keeping an empty list and ignoring anything else", () => {
+    const settings = resolveSettings(
+      {
+        modelRouter: {
+          enabled: true,
+          tiers: { heavy: "zai/glm-5.4" },
+          fallbacks: { heavy: ["newapi/k3", " ", 7], light: [], standard: "nope" },
+        },
+      },
+      {},
+    );
+    expect(settings.modelRouter.fallbacks).toEqual({ heavy: ["newapi/k3"], light: [] });
+    expect(resolveSettings({ modelRouter: { fallbacks: "yes" } }, {}).modelRouter.fallbacks).toEqual({});
+    expect(resolveSettings({}, {}).modelRouter.fallbacks).toEqual({});
+  });
+
   it("uses an apiKey the host resolved from a SecretRef", () => {
     const settings = resolveSettings({ apiKey: "resolved" }, { TYPESAFE_API_KEY: "env" });
     expect(settings.apiKey).toBe("resolved");

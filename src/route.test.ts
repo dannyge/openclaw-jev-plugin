@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "./config.js";
-import { buildRouteState, pickTier, ROUTE_QUESTIONS, tailOf, toModelOverride } from "./route.js";
+import {
+  buildRouteState,
+  pickTier,
+  ROUTE_QUESTIONS,
+  tailOf,
+  toModelOverride,
+  toRouteOverride,
+} from "./route.js";
 
 const thresholds = DEFAULT_SETTINGS.modelRouter;
 const base = { effort: 0.5, confidence: 0.9, highStakes: 0, hasAttachments: false };
@@ -46,6 +53,50 @@ describe("toModelOverride", () => {
     expect(toModelOverride("llama3.3:8b")).toEqual({ modelOverride: "llama3.3:8b" });
     expect(toModelOverride("  ")).toBeUndefined();
     expect(toModelOverride(undefined)).toBeUndefined();
+  });
+});
+
+describe("toRouteOverride", () => {
+  const current = { provider: "newapi", model: "k3" };
+
+  it("returns nothing for a tier without a model", () => {
+    expect(toRouteOverride(undefined, ["newapi/k3"], current)).toBeUndefined();
+    expect(toRouteOverride("", undefined, current)).toBeUndefined();
+  });
+
+  it("leaves a tier without fallbacks to the host, which applies the agent's own chain", () => {
+    expect(toRouteOverride("zai/glm-5.4", undefined, current)).toEqual({
+      providerOverride: "zai",
+      modelOverride: "glm-5.4",
+    });
+  });
+
+  it("replaces the chain with the tier's fallbacks, even an empty one", () => {
+    expect(toRouteOverride("zai/glm-5.4", ["newapi/k3", "newapi/deepseek-v4-flash"], current)).toEqual({
+      providerOverride: "zai",
+      modelOverride: "glm-5.4",
+      fallbacksOverride: ["newapi/k3", "newapi/deepseek-v4-flash"],
+    });
+    expect(toRouteOverride("zai/glm-5.4", [], current)).toEqual({
+      providerOverride: "zai",
+      modelOverride: "glm-5.4",
+      fallbacksOverride: [],
+    });
+  });
+
+  it("returns nothing when the tier model is the one the run already uses", () => {
+    expect(toRouteOverride("newapi/k3", ["zai/glm-5.3-flash"], current)).toBeUndefined();
+    // A bare model id keeps the provider, so only the model is compared.
+    expect(toRouteOverride("k3", undefined, current)).toBeUndefined();
+    expect(toRouteOverride("k3", ["zai/glm-5.3-flash"], current)).toBeUndefined();
+  });
+
+  it("cannot see that the model is unchanged without the run's model", () => {
+    expect(toRouteOverride("newapi/k3", ["zai/glm-5.3-flash"], { model: "k3" })).toEqual({
+      providerOverride: "newapi",
+      modelOverride: "k3",
+      fallbacksOverride: ["zai/glm-5.3-flash"],
+    });
   });
 });
 

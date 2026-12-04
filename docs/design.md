@@ -90,7 +90,16 @@ Decisions made while building it:
   normalizes to exactly 0.667. A live check sent ordinary mid-sized tasks to the heavy tier at
   0.67. Fake-Jev unit tests could not have caught this.
 - Only `user`-triggered runs are routed. Cron, heartbeat, memory and overflow runs carry the
-  host's own prompts, which the questions are not written for.
+  host's own prompts, which the questions are not written for. The host tags a subagent run
+  `user` whatever started it (checked against OpenClaw 2026.12.1, `run-embedded-attempt.ts`),
+  which put cron-spawned subagents on the router. So a subagent is asked where it came from: its
+  session entry's `spawnedBy` is followed to the root of the chain, and a cron run there takes it
+  off the router. A chain that cannot be read to its root is left alone. A subagent that a
+  person's request spawned is routed.
+- A tier can name fallbacks. The hook's `fallbacksOverride` replaces the run's whole chain, so it
+  is returned only when the tier changes the model and names fallbacks; otherwise the host tries
+  the agent's own chain after the chosen model. Deriving that chain here would duplicate the
+  host's model selection.
 - No default model names. A wrong id for a provider the user lacks would break runs, and with
   no tiers set the router becomes a log-only dry run.
 - The router has no `failOpen`. On a Jev error the only sensible outcome is the agent's model.
@@ -104,6 +113,7 @@ Decisions made while building it:
 - `src/plugin.ts` — hook wiring and decision order.
 - `src/decide.ts` — Jev state, the three questions, the threshold rule.
 - `src/route.ts` — model router: Jev state, the two questions, the tier rule.
+- `src/lineage.ts` — spawn lineage of a subagent run, read from session entries.
 - `src/buffer.ts` — per-conversation ring buffer with LRU eviction.
 - `src/identity.ts` — agent id, name and mention resolution from the host config and runtime.
 - `src/mention.ts` — extra mention patterns from the plugin config.

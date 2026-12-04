@@ -29,11 +29,11 @@ const HOST_CONFIG: OpenClawConfig = {
 };
 
 /** Stands in for the host: the name comes from the agent identity, mentions are derived from it. */
-function fakeRuntime(): PluginRuntime {
+function fakeRuntime(session?: PluginRuntime["agent"]["session"]): PluginRuntime {
   const identityOf = (cfg: OpenClawConfig | undefined, agentId?: string) =>
     cfg?.agents?.list?.find((agent) => agent.id === agentId)?.identity;
   return {
-    agent: { resolveAgentIdentity: identityOf },
+    agent: { resolveAgentIdentity: identityOf, ...(session ? { session } : {}) },
     channel: {
       mentions: {
         buildMentionRegexes: (cfg, agentId) => {
@@ -46,7 +46,11 @@ function fakeRuntime(): PluginRuntime {
   };
 }
 
-function fakeApi(config: Record<string, unknown> = {}, hostConfig: OpenClawConfig = HOST_CONFIG) {
+function fakeApi(
+  config: Record<string, unknown> = {},
+  hostConfig: OpenClawConfig = HOST_CONFIG,
+  session?: PluginRuntime["agent"]["session"],
+) {
   const handlers: Handlers = {};
   const logs: string[] = [];
   const api = {
@@ -54,7 +58,7 @@ function fakeApi(config: Record<string, unknown> = {}, hostConfig: OpenClawConfi
     name: "Jev Reply Gate",
     config: hostConfig,
     pluginConfig: config,
-    runtime: fakeRuntime(),
+    runtime: fakeRuntime(session),
     logger: {
       debug: (m: string) => logs.push(`debug ${m}`),
       info: (m: string) => logs.push(`info ${m}`),
@@ -66,6 +70,13 @@ function fakeApi(config: Record<string, unknown> = {}, hostConfig: OpenClawConfi
     }) as OpenClawPluginApi["on"],
   } satisfies OpenClawPluginApi;
   return { api, handlers, logs };
+}
+
+/** Session entries by key, as the host's session store serves them. */
+function sessionStore(
+  entries: Record<string, { spawnedBy?: string } | undefined>,
+): PluginRuntime["agent"]["session"] {
+  return { getSessionEntryAsync: async (params) => entries[params.sessionKey] };
 }
 
 type SettingsOverrides = Partial<Omit<JevGateSettings, "replyGate" | "modelRouter">> & {
@@ -350,9 +361,14 @@ describe("registerJevGate", () => {
     const { api, handlers, logs } = fakeApi();
     const jev = jevRouting(0.2);
     registerJevGate(api, { settings: settings({ modelRouter: { enabled: true, tiers: TIERS } }), jev });
-    expect(await resolveModel(handlers, "tick", { trigger: "heartbeat" })).toBeUndefined();
+    for (const trigger of ["heartbeat", "cron", "event", "memory", "overflow"]) {
+      expect(await resolveModel(handlers, "tick", { trigger })).toBeUndefined();
+    }
+    // A run with no trigger at all is not known to be a person's request.
+    expect(await resolveModel(handlers, "hi", { trigger: undefined })).toBeUndefined();
     expect(jev.calls).toBe(0);
-    expect(await resolveModel(handlers, "hi", { trigger: undefined })).toBeDefined();
+    expect(await resolveModel(handlers, "hi")).toBeDefined();
+    expect(jev.calls).toBe(1);
 
     const failing = fakeApi();
     registerJevGate(failing.api, {
@@ -362,6 +378,74 @@ describe("registerJevGate", () => {
     expect(await resolveModel(failing.handlers, "hi")).toBeUndefined();
     expect(failing.logs.some((l) => l.includes("keeping the agent's model"))).toBe(true);
     expect(logs.some((l) => l === "info jev-gate: replyGate on, modelRouter on")).toBe(true);
+  });
+
+  it("leaves a subagent a cron run spawned alone, and routes one a person's request spawned", async () => {
+    const router = { enabled: true, tiers: TIERS };
+    const child = "agent:main:subagent:child";
+    const cronRun = "agent:main:cron:job-1:run:r1";
+
+    const fromCron = fakeApi({}, HOST_CONFIG, sessionStore({ [child]: { spawnedBy: cronRun } }));
+    const cronJev = jevRouting(2.8);
+    registerJevGate(fromCron.api, { settings: settings({ modelRouter: router }), jev: cronJev });
+    // The host tags a subagent run `user` whatever started it.
+    expect(await resolveModel(fromCron.handlers, "assess the news", { sessionKey: child })).toBeUndefined();
+    expect(cronJev.calls).toBe(0);
+    expect(fromCron.logs).toContain(
+      `info jev-gate: router left cron-spawned run ${child} alone (spawned by ${cronRun})`,
+    );
+
+    const fromChat = fakeApi({}, HOST_CONFIG, sessionStore({ [child]: { spawnedBy: runCtx.sessionKey } }));
+    const chatJev = jevRouting(2.8);
+    registerJevGate(fromChat.api, { settings: settings({ modelRouter: router }), jev: chatJev });
+    expect(await resolveModel(fromChat.handlers, "assess the news", { sessionKey: child })).toEqual({
+      providerOverride: "anthropic",
+      modelOverride: "claude-opus-5",
+    });
+    expect(chatJev.calls).toBe(1);
+  });
+
+  it("keeps a subagent's model when its spawn lineage cannot be read", async () => {
+    const router = { enabled: true, tiers: TIERS };
+    const child = "agent:main:subagent:child";
+    const jev = jevRouting(2.8);
+
+    const noEntry = fakeApi({}, HOST_CONFIG, sessionStore({}));
+    registerJevGate(noEntry.api, { settings: settings({ modelRouter: router }), jev });
+    expect(await resolveModel(noEntry.handlers, "assess the news", { sessionKey: child })).toBeUndefined();
+    expect(noEntry.logs.at(-1)).toBe(
+      `warn jev-gate: router left subagent run ${child} alone, keeping its model: session "${child}" has no spawnedBy`,
+    );
+
+    // A host that cannot read session entries at all gets the same answer.
+    const oldHost = fakeApi();
+    registerJevGate(oldHost.api, { settings: settings({ modelRouter: router }), jev });
+    expect(await resolveModel(oldHost.handlers, "assess the news", { sessionKey: child })).toBeUndefined();
+    expect(oldHost.logs.at(-1)).toContain("this host cannot read session entries");
+    expect(jev.calls).toBe(0);
+  });
+
+  it("hands the host the tier's fallbacks when it moves a run to another model", async () => {
+    const { api, handlers, logs } = fakeApi();
+    registerJevGate(api, {
+      settings: settings({
+        modelRouter: { enabled: true, tiers: TIERS, fallbacks: { heavy: ["anthropic/claude-sonnet-5"] } },
+      }),
+      jev: jevRouting(2.8),
+    });
+    expect(await resolveModel(handlers, "hard problem", { modelProviderId: "newapi", modelId: "k3" })).toEqual({
+      providerOverride: "anthropic",
+      modelOverride: "claude-opus-5",
+      fallbacksOverride: ["anthropic/claude-sonnet-5"],
+    });
+    expect(logs.some((l) => l.includes("for agent:main:slack:group:g1 (effort=0.93(0.90) stakes=0.00; fallbacks=anthropic/claude-sonnet-5)"))).toBe(
+      true,
+    );
+
+    // The same model is no change, so the run keeps the agent's own chain.
+    expect(
+      await resolveModel(handlers, "hard problem", { modelProviderId: "anthropic", modelId: "claude-opus-5" }),
+    ).toBeUndefined();
   });
 
   it("runs the router with the gate off, still feeding it the conversation", async () => {

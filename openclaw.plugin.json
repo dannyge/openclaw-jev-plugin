@@ -55,6 +55,18 @@
       "label": "Heavy model",
       "help": "provider/model for hard or high-stakes requests. Empty keeps the agent's model."
     },
+    "modelRouter.fallbacks.light": {
+      "label": "Light tier fallbacks",
+      "help": "Models to try, in order, when the light model fails. Replaces the agent's own fallback chain for that run. Unset keeps the agent's chain; an empty list turns fallback off."
+    },
+    "modelRouter.fallbacks.standard": {
+      "label": "Standard tier fallbacks",
+      "help": "Models to try, in order, when the standard model fails. Replaces the agent's own fallback chain for that run. Unset keeps the agent's chain; an empty list turns fallback off."
+    },
+    "modelRouter.fallbacks.heavy": {
+      "label": "Heavy tier fallbacks",
+      "help": "Models to try, in order, when the heavy model fails. Replaces the agent's own fallback chain for that run. Unset keeps the agent's chain; an empty list turns fallback off."
+    },
     "modelRouter.lightBelow": {
       "label": "Light below",
       "help": "Effort (0 to 1) at or below this can take the light tier. Default 0.34.",
@@ -171,6 +183,15 @@
               "light": { "type": "string" },
               "standard": { "type": "string" },
               "heavy": { "type": "string" }
+            }
+          },
+          "fallbacks": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "light": { "type": "array", "items": { "type": "string" } },
+              "standard": { "type": "array", "items": { "type": "string" } },
+              "heavy": { "type": "array", "items": { "type": "string" } }
             }
           },
           "lightBelow": { "type": "number", "minimum": 0, "maximum": 1 },

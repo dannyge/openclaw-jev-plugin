@@ -19,6 +19,12 @@ export type ModelTiers = {
 export type ModelRouterSettings = {
   enabled: boolean;
   tiers: ModelTiers;
+  /**
+   * Per tier: models to try, in order, when that tier's model fails. Replaces the agent's
+   * own fallback chain for that run. Unset leaves the chain to the host; an empty list
+   * turns fallback off.
+   */
+  fallbacks: Partial<Record<keyof ModelTiers, string[]>>;
   /** Effort at or below this (0 to 1) can take the light tier. */
   lightBelow: number;
   /** Effort at or above this (0 to 1) takes the heavy tier. */
@@ -70,6 +76,7 @@ export const DEFAULT_SETTINGS: Omit<JevGateSettings, "apiKey"> = {
   modelRouter: {
     enabled: false,
     tiers: { light: undefined, standard: undefined, heavy: undefined },
+    fallbacks: {},
     lightBelow: 0.34,
     // Effort has four levels, so level 2 lands on 0.67. Heavy means leaning towards level 3.
     heavyAbove: 0.8,
@@ -114,6 +121,25 @@ function readStringList(value: unknown): string[] | undefined {
   }
   const items = value.map(readString).filter((item): item is string => item !== undefined);
   return items;
+}
+
+/** A list that is absent stays absent; an empty array stays empty, which is meaningful. */
+function readOptionalStringList(value: unknown): string[] | undefined {
+  return Array.isArray(value) ? readStringList(value) ?? [] : undefined;
+}
+
+function readTierFallbacks(value: unknown): Partial<Record<keyof ModelTiers, string[]>> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+  const fallbacks = value as Record<string, unknown>;
+  const tiers: Array<keyof ModelTiers> = ["light", "standard", "heavy"];
+  return Object.fromEntries(
+    tiers.flatMap((tier) => {
+      const models = readOptionalStringList(fallbacks[tier]);
+      return models === undefined ? [] : [[tier, models]];
+    }),
+  );
 }
 
 /**
@@ -162,6 +188,7 @@ export function resolveSettings(
         standard: readString(tiers.standard),
         heavy: readString(tiers.heavy),
       },
+      fallbacks: readTierFallbacks(router.fallbacks),
       lightBelow: readNumber(router.lightBelow, 0, 1) ?? routerDefaults.lightBelow,
       heavyAbove: readNumber(router.heavyAbove, 0, 1) ?? routerDefaults.heavyAbove,
       minConfidence: readNumber(router.minConfidence, 0, 1) ?? routerDefaults.minConfidence,
