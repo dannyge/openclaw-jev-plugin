@@ -86,17 +86,20 @@ export function buildRouteState(input: RouteInput, maxPromptChars: number): Entr
  */
 export function pickTier(
   answers: { effort: number; confidence: number; highStakes: number; hasAttachments: boolean },
-  settings: Pick<ModelRouterSettings, "lightBelow" | "heavyAbove" | "minConfidence">,
+  settings: Pick<
+    ModelRouterSettings,
+    "lightBelow" | "heavyAbove" | "minConfidence" | "lightStakesBelow" | "heavyStakesAbove"
+  >,
 ): Tier {
   if (answers.effort >= settings.heavyAbove) {
     return "heavy";
   }
-  if (answers.highStakes >= 0.7 && answers.effort > settings.lightBelow) {
+  if (answers.highStakes >= settings.heavyStakesAbove && answers.effort > settings.lightBelow) {
     return "heavy";
   }
   if (
     answers.effort <= settings.lightBelow &&
-    answers.highStakes < 0.5 &&
+    answers.highStakes < settings.lightStakesBelow &&
     answers.confidence >= settings.minConfidence &&
     !answers.hasAttachments
   ) {

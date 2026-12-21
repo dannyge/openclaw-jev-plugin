@@ -35,6 +35,18 @@ describe("pickTier", () => {
     expect(pickTier({ ...base, highStakes: 0.8 }, thresholds)).toBe("heavy");
     expect(pickTier({ ...base, effort: 0.1, highStakes: 0.8 }, thresholds)).toBe("standard");
   });
+
+  it("takes the light and heavy stakes bands from config", () => {
+    const wide = { ...thresholds, lightStakesBelow: 0.65 };
+    // Wider light band lets low-effort, money-adjacent chat through to the light tier.
+    expect(pickTier({ ...base, effort: 0.1, highStakes: 0.6 }, wide)).toBe("light");
+    expect(pickTier({ ...base, effort: 0.1, highStakes: 0.7 }, wide)).toBe("standard");
+    // A wider light band never moves past-trivial work off heavy or standard.
+    expect(pickTier({ ...base, highStakes: 0.6 }, wide)).toBe("standard");
+    const touchy = { ...thresholds, heavyStakesAbove: 0.9 };
+    expect(pickTier({ ...base, effort: 0.5, highStakes: 0.8 }, touchy)).toBe("standard");
+    expect(pickTier({ ...base, effort: 0.5, highStakes: 0.9 }, touchy)).toBe("heavy");
+  });
 });
 
 describe("toModelOverride", () => {

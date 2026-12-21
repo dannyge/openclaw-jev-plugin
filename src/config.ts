@@ -31,6 +31,10 @@ export type ModelRouterSettings = {
   heavyAbove: number;
   /** Below this confidence in the effort score, the request is never sent to the light tier. */
   minConfidence: number;
+  /** Stakes strictly below this (0 to 1) can take the light tier. */
+  lightStakesBelow: number;
+  /** Stakes at or above this (0 to 1) take the heavy tier, when the request is more than trivial. */
+  heavyStakesAbove: number;
   /** Characters of the prompt sent to Jev, counted from the end, where the current message sits. */
   maxPromptChars: number;
 };
@@ -81,6 +85,8 @@ export const DEFAULT_SETTINGS: Omit<JevGateSettings, "apiKey"> = {
     // Effort has four levels, so level 2 lands on 0.67. Heavy means leaning towards level 3.
     heavyAbove: 0.8,
     minConfidence: 0.5,
+    lightStakesBelow: 0.5,
+    heavyStakesAbove: 0.7,
     maxPromptChars: 4000,
   },
   baseUrl: "https://api.typesafe.ai",
@@ -192,6 +198,8 @@ export function resolveSettings(
       lightBelow: readNumber(router.lightBelow, 0, 1) ?? routerDefaults.lightBelow,
       heavyAbove: readNumber(router.heavyAbove, 0, 1) ?? routerDefaults.heavyAbove,
       minConfidence: readNumber(router.minConfidence, 0, 1) ?? routerDefaults.minConfidence,
+      lightStakesBelow: readNumber(router.lightStakesBelow, 0, 1) ?? routerDefaults.lightStakesBelow,
+      heavyStakesAbove: readNumber(router.heavyStakesAbove, 0, 1) ?? routerDefaults.heavyStakesAbove,
       maxPromptChars: Math.round(
         readNumber(router.maxPromptChars, 200, 20_000) ?? routerDefaults.maxPromptChars,
       ),

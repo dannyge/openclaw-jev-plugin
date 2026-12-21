@@ -85,6 +85,17 @@ describe("resolveSettings", () => {
     expect(resolveSettings({}, {}).modelRouter.fallbacks).toEqual({});
   });
 
+  it("reads the stakes thresholds, clamping them into 0 to 1", () => {
+    const settings = resolveSettings(
+      { modelRouter: { lightStakesBelow: 0.65, heavyStakesAbove: 2 } },
+      {},
+    );
+    expect(settings.modelRouter.lightStakesBelow).toBe(0.65);
+    expect(settings.modelRouter.heavyStakesAbove).toBe(1);
+    expect(resolveSettings({}, {}).modelRouter.lightStakesBelow).toBe(0.5);
+    expect(resolveSettings({}, {}).modelRouter.heavyStakesAbove).toBe(0.7);
+  });
+
   it("uses an apiKey the host resolved from a SecretRef", () => {
     const settings = resolveSettings({ apiKey: "resolved" }, { TYPESAFE_API_KEY: "env" });
     expect(settings.apiKey).toBe("resolved");

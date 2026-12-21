@@ -183,10 +183,11 @@ not bill output tokens, so the gate is cheap enough to run on every group messag
      steps, to a hard multi-step problem. Normalized to 0 to 1.
    - `highStakes` (yes/no): does a wrong answer carry real consequences?
 3. Code maps the answers to a tier:
-   - **heavy** when effort is at or above `heavyAbove`, or when stakes are high (0.7 or more) and
-     the request is more than trivial.
-   - **light** only when effort is at or below `lightBelow`, stakes are low (under 0.5), Jev's
-     confidence in the effort score is at least `minConfidence`, and nothing is attached.
+   - **heavy** when effort is at or above `heavyAbove`, or when stakes are at or above
+     `heavyStakesAbove` (default 0.7) and the request is more than trivial.
+   - **light** only when effort is at or below `lightBelow`, stakes are strictly under
+     `lightStakesBelow` (default 0.5), Jev's confidence in the effort score is at least
+     `minConfidence`, and nothing is attached.
    - **standard** for everything else, which includes every uncertain case.
 4. The tier's model is returned as the override. A tier with no model configured leaves the
    agent's own model in place. When the tier moves the run to another model, the tier's
@@ -268,6 +269,8 @@ Top-level keys are shared. Each feature has its own block with an `enabled` swit
 | `modelRouter.lightBelow` | `0.34` | Effort at or below this can take the light tier. |
 | `modelRouter.heavyAbove` | `0.8` | Effort at or above this takes the heavy tier. |
 | `modelRouter.minConfidence` | `0.5` | Below this confidence, a request never takes the light tier. |
+| `modelRouter.lightStakesBelow` | `0.5` | Stakes strictly below this can take the light tier. |
+| `modelRouter.heavyStakesAbove` | `0.7` | Stakes at or above this take the heavy tier, when the request is more than trivial. |
 | `modelRouter.maxPromptChars` | `4000` | Characters of the prompt sent to Jev, counted from the end. |
 | `apiKey` | env `TYPESAFE_API_KEY` | TypeSafe API key: a SecretRef or a plain string. |
 | `baseUrl` | `https://api.typesafe.ai` | TypeSafe API root. |

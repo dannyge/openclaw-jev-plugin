@@ -82,6 +82,16 @@
       "help": "Below this confidence in the effort score, a request never takes the light tier. Default 0.5.",
       "advanced": true
     },
+    "modelRouter.lightStakesBelow": {
+      "label": "Light stakes below",
+      "help": "Stakes (0 to 1) strictly below this can take the light tier. Default 0.5.",
+      "advanced": true
+    },
+    "modelRouter.heavyStakesAbove": {
+      "label": "Heavy stakes above",
+      "help": "Stakes (0 to 1) at or above this take the heavy tier, when the request is more than trivial. Default 0.7.",
+      "advanced": true
+    },
     "modelRouter.maxPromptChars": {
       "label": "Prompt characters sent to Jev",
       "help": "Counted from the end of the prompt, where the current message sits. Default 4000.",
@@ -197,6 +207,8 @@
           "lightBelow": { "type": "number", "minimum": 0, "maximum": 1 },
           "heavyAbove": { "type": "number", "minimum": 0, "maximum": 1 },
           "minConfidence": { "type": "number", "minimum": 0, "maximum": 1 },
+          "lightStakesBelow": { "type": "number", "minimum": 0, "maximum": 1 },
+          "heavyStakesAbove": { "type": "number", "minimum": 0, "maximum": 1 },
           "maxPromptChars": { "type": "integer", "minimum": 200, "maximum": 20000 }
         }
       },
