@@ -43,11 +43,11 @@ export function pickTier(answers, settings) {
     if (answers.effort >= settings.heavyAbove) {
         return "heavy";
     }
-    if (answers.highStakes >= 0.7 && answers.effort > settings.lightBelow) {
+    if (answers.highStakes >= settings.heavyStakesAbove && answers.effort > settings.lightBelow) {
         return "heavy";
     }
     if (answers.effort <= settings.lightBelow &&
-        answers.highStakes < 0.5 &&
+        answers.highStakes < settings.lightStakesBelow &&
         answers.confidence >= settings.minConfidence &&
         !answers.hasAttachments) {
         return "light";

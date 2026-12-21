@@ -29,6 +29,10 @@ export type ModelRouterSettings = {
     heavyAbove: number;
     /** Below this confidence in the effort score, the request is never sent to the light tier. */
     minConfidence: number;
+    /** Stakes strictly below this (0 to 1) can take the light tier. */
+    lightStakesBelow: number;
+    /** Stakes at or above this (0 to 1) take the heavy tier, when the request is more than trivial. */
+    heavyStakesAbove: number;
     /** Characters of the prompt sent to Jev, counted from the end, where the current message sits. */
     maxPromptChars: number;
 };

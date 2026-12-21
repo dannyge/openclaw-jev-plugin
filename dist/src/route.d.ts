@@ -53,7 +53,7 @@ export declare function pickTier(answers: {
     confidence: number;
     highStakes: number;
     hasAttachments: boolean;
-}, settings: Pick<ModelRouterSettings, "lightBelow" | "heavyAbove" | "minConfidence">): Tier;
+}, settings: Pick<ModelRouterSettings, "lightBelow" | "heavyAbove" | "minConfidence" | "lightStakesBelow" | "heavyStakesAbove">): Tier;
 export declare function routeWithJev(jev: JevClient, input: RouteInput, settings: ModelRouterSettings, options?: {
     signal?: AbortSignal;
 }): Promise<RouteDecision>;

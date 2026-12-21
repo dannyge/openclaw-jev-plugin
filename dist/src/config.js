@@ -18,6 +18,8 @@ export const DEFAULT_SETTINGS = {
         // Effort has four levels, so level 2 lands on 0.67. Heavy means leaning towards level 3.
         heavyAbove: 0.8,
         minConfidence: 0.5,
+        lightStakesBelow: 0.5,
+        heavyStakesAbove: 0.7,
         maxPromptChars: 4000,
     },
     baseUrl: "https://api.typesafe.ai",
@@ -111,6 +113,8 @@ export function resolveSettings(pluginConfig, env = process.env) {
             lightBelow: readNumber(router.lightBelow, 0, 1) ?? routerDefaults.lightBelow,
             heavyAbove: readNumber(router.heavyAbove, 0, 1) ?? routerDefaults.heavyAbove,
             minConfidence: readNumber(router.minConfidence, 0, 1) ?? routerDefaults.minConfidence,
+            lightStakesBelow: readNumber(router.lightStakesBelow, 0, 1) ?? routerDefaults.lightStakesBelow,
+            heavyStakesAbove: readNumber(router.heavyStakesAbove, 0, 1) ?? routerDefaults.heavyStakesAbove,
             maxPromptChars: Math.round(readNumber(router.maxPromptChars, 200, 20_000) ?? routerDefaults.maxPromptChars),
         },
         apiKey: readString(cfg.apiKey) ?? readString(env.TYPESAFE_API_KEY),
